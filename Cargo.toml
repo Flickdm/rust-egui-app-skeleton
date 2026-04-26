@@ -1,0 +1,13 @@
+[package]
+name = "egui-test"
+authors = ["Doug Flick <flickdm@outlook.com>"]
+version = "0.1.0"
+edition = "2024"
+description = "Skeleton app to start off a project"
+license = "MIT"
+
+
+[dependencies]
+egui = "0.34"
+eframe = { version = "0.34", features = ["default"] }
+egui_extras = { version = "0.34", features = ["svg", "image"] }
