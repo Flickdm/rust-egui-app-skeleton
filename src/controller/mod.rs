@@ -16,6 +16,12 @@ impl Controller {
 
     /// Dispatch a ViewEvent to the Model.
     pub(crate) fn handle_event(&self, model: &mut Model, event: ViewEvent) {
+        match &event {
+            ViewEvent::ToggleDarkMode => {
+                // handled below
+            }
+            _ => {}
+        }
         match event {
             ViewEvent::Navigate(page) => model.navigate(page),
             ViewEvent::Increment(amount) => model.increment(amount),

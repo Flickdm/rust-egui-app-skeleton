@@ -9,5 +9,5 @@ license = "MIT"
 
 [dependencies]
 egui = "0.34"
-eframe = { version = "0.34", features = ["default"] }
+eframe = { version = "0.34", default-features = false, features = ["glow", "default_fonts", "x11", "wayland"] }
 egui_extras = { version = "0.34", features = ["svg", "image"] }

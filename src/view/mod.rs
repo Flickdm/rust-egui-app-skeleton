@@ -3,56 +3,25 @@
 //! Composes panels, windows, and widgets. Returns user actions as events
 //! that the Controller in `app.rs` dispatches to the Model.
 
+mod event;
+mod menu;
+mod theme_mode;
+mod theme;
+pub(crate) mod panels;
+
+pub(crate) use event::ViewEvent;
+pub(crate) use theme_mode::ThemeMode;
+
 use eframe::egui;
 
-use crate::model::Page;
-
-/// Events produced by the View that the Controller handles.
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) enum ViewEvent {
-    /// Navigate to the given page.
-    Navigate(Page),
-    /// Increment the counter by the given amount.
-    Increment(i32),
-    /// Reset the counter to zero.
-    ResetCounter,
-    /// Update the text input value.
-    TextChanged(String),
-    /// Toggle dark mode.
-    ToggleDarkMode,
-}
-
-/// Represents a menu item in the left sidebar.
-struct MenuItem {
-    label: &'static str,
-    page: Page,
-    icon: &'static str,
-}
-
-impl MenuItem {
-    const ALL: &'static [Self] = &[
-        Self {
-            label: "Home",
-            page: Page::Home,
-            icon: "\u{1F3E0}", // house
-        },
-        Self {
-            label: "Counter",
-            page: Page::Counter,
-            icon: "\u{23F1}", // counter
-        },
-        Self {
-            label: "Settings",
-            page: Page::Settings,
-            icon: "\u{2699}", // gear
-        },
-    ];
-}
+use self::panels::{top_bar, sidebar, home, counter, settings};
 
 /// View: handles all UI rendering with a left sidebar menu and right content area.
 pub(crate) struct View {
     /// Current text input value.
     text_input: String,
+    /// Current theme mode.
+    pub(crate) theme: ThemeMode,
 }
 
 impl View {
@@ -60,132 +29,127 @@ impl View {
     pub(crate) fn new() -> Self {
         Self {
             text_input: String::new(),
+            theme: ThemeMode::Dark,
         }
     }
 
     /// Main UI entry point called every frame.
     /// Returns any ViewEvents produced during this frame.
-    #[allow(deprecated)]
-    pub(crate) fn ui(&mut self, ctx: &egui::Context, model: &mut crate::model::Model) -> Vec<ViewEvent> {
+    pub(crate) fn ui(&mut self, ui: &mut egui::Ui, model: &mut crate::model::Model) -> Vec<ViewEvent> {
         let mut events = Vec::new();
+        // Apply theme colors to the context
+        self.apply_theme(ui.ctx());
 
-        // --- Left sidebar menu ---
-        egui::Panel::left("sidebar").default_size(200.0).show(ctx, |ui| {
-            ui.vertical(|ui| {
-                ui.heading("egui App");
-                ui.separator();
+        // --- Top bar ---
+        #[allow(deprecated)]
+        egui::Panel::top("top_bar").show(ui.ctx(), |ui| {
+            top_bar::render_top_bar(ui, self.theme, &mut events);
+        });
 
-                for item in MenuItem::ALL {
-                    let is_active = model.active_page == item.page;
-                    let selected = ui
-                        .selectable_label(is_active, format!("{} {}", item.icon, item.label))
-                        .on_hover_text(item.label);
-
-                    if selected.clicked() {
-                        events.push(ViewEvent::Navigate(item.page));
-                    }
-                }
-
-                ui.separator();
-                ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
-                    ui.label("egui MVC Skeleton");
-                });
-            });
+        // --- Side panel ---
+        #[allow(deprecated)]
+        egui::Panel::left("sidebar").default_size(200.0).show(ui.ctx(), |ui| {
+            sidebar::render_sidebar(ui, self.theme, model, &mut events);
         });
 
         // --- Central content area ---
-        egui::CentralPanel::default().show(ctx, |ui| {
+        let central_fill = match self.theme {
+            ThemeMode::Dark => self::theme::MolokaiColors::new().panel_bg,
+            ThemeMode::Light => self::theme::SolarizedColors::new().bg,
+        };
+
+        #[allow(deprecated)]
+        egui::CentralPanel::default().frame(
+            egui::Frame::default()
+                .fill(central_fill)
+                .inner_margin(egui::Margin::same(16))
+        ).show(ui.ctx(), |ui| {
             match model.active_page {
-                Page::Home => Self::render_home(ui),
-                Page::Counter => Self::render_counter(ui, model, &mut events, &mut self.text_input),
-                Page::Settings => Self::render_settings(ui, model, &mut events),
+                crate::model::Page::Home => home::render_home(ui),
+                crate::model::Page::Counter => counter::render_counter(ui, model, &mut events, &mut self.text_input, self.theme),
+                crate::model::Page::Settings => settings::render_settings(ui, model, &mut events, self.theme),
             }
         });
 
         events
     }
 
-    /// Render the Home page content.
-    fn render_home(ui: &mut egui::Ui) {
-        ui.heading("Home");
-        ui.separator();
-        ui.label("Welcome to the egui MVC Skeleton application.");
-        ui.label("Use the left sidebar to navigate between sections.");
+    /// Apply the current theme colors to the egui context.
+    fn apply_theme(&self, ctx: &egui::Context) {
+        let mut style = egui::Style::default();
 
-        ui.separator();
-        ui.heading("Architecture Overview");
-        ui.label("This app follows the Model-View-Controller pattern:");
-
-        ui.vertical(|ui| {
-            ui.indent("model", |ui| {
-                ui.label("• Data structures & business logic");
-                ui.label("• No egui imports");
-                ui.label("• Page state, settings, domain data");
-            });
-            ui.indent("controller", |ui| {
-                ui.label("• Event handling & model mutations");
-                ui.label("• Bridges View ↔ Model");
-            });
-            ui.indent("view", |ui| {
-                ui.label("• Left sidebar menu + right content panels");
-                ui.label("• No direct model mutation");
-            });
-        });
-
-        ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
-            ui.label("Built with egui 0.34 + eframe");
-        });
-    }
-
-    /// Render the Counter page content.
-    fn render_counter(
-        ui: &mut egui::Ui,
-        model: &mut crate::model::Model,
-        events: &mut Vec<ViewEvent>,
-        text_input: &mut String,
-    ) {
-        ui.heading("Counter");
-        ui.separator();
-
-        ui.horizontal(|ui| {
-            ui.label("Value:");
-            ui.label(egui::RichText::new(format!("{}", model.counter)).size(32.0).color(egui::Color32::BLUE));
-        });
-
-        ui.horizontal(|ui| {
-            if ui.button("Increment +1").clicked() {
-                events.push(ViewEvent::Increment(1));
+        match self.theme {
+            ThemeMode::Dark => {
+                let c = self::theme::MolokaiColors::new();
+                style.visuals.dark_mode = true;
+                style.visuals.extreme_bg_color = c.bg;
+                style.visuals.faint_bg_color = egui::Color32::from_rgb(30, 30, 45);
+                style.visuals.hyperlink_color = c.accent;
+                style.visuals.weak_text_color = Some(c.text_dim);
+                style.visuals.override_text_color = Some(c.text);
+                style.visuals.text_edit_bg_color = Some(c.panel_bg);
+                style.visuals.window_fill = c.panel_bg;
+                style.visuals.window_corner_radius = egui::CornerRadius::same(6);
+                style.visuals.window_shadow = egui::Shadow {
+                    color: egui::Color32::from_rgba_unmultiplied(0, 0, 0, 80),
+                    offset: [0, 4],
+                    blur: 12,
+                    spread: 0,
+                };
+                style.visuals.window_stroke = egui::Stroke::new(1.0, egui::Color32::from_rgb(60, 60, 80));
+                // Panel backgrounds
+                style.visuals.panel_fill = c.panel_bg;
+                // Style the widgets
+                style.visuals.widgets.noninteractive.bg_fill = c.panel_bg;
+                style.visuals.widgets.noninteractive.fg_stroke = egui::Stroke::new(1.0, c.text);
+                style.visuals.widgets.inactive.bg_fill = c.button_bg;
+                style.visuals.widgets.inactive.fg_stroke = egui::Stroke::new(1.0, c.text);
+                style.visuals.widgets.hovered.bg_fill = c.button_hover;
+                style.visuals.widgets.hovered.fg_stroke = egui::Stroke::new(1.5, c.accent_hover);
+                style.visuals.widgets.active.bg_fill = c.highlight;
+                style.visuals.widgets.active.fg_stroke = egui::Stroke::new(1.5, c.accent);
             }
-            if ui.button("Decrement -1").clicked() {
-                events.push(ViewEvent::Increment(-1));
+            ThemeMode::Light => {
+                let c = self::theme::SolarizedColors::new();
+                style.visuals.dark_mode = false;
+                // Background colors - these are the key ones that control the overall look
+                style.visuals.extreme_bg_color = c.bg;
+                style.visuals.faint_bg_color = egui::Color32::from_rgb(235, 235, 245);
+                style.visuals.hyperlink_color = c.accent;
+                style.visuals.weak_text_color = Some(c.text_dim);
+                style.visuals.override_text_color = Some(c.text);
+                style.visuals.text_edit_bg_color = Some(c.panel_bg);
+                // Window backgrounds
+                style.visuals.window_fill = c.bg;
+                style.visuals.window_corner_radius = egui::CornerRadius::same(6);
+                style.visuals.window_shadow = egui::Shadow {
+                    color: egui::Color32::from_rgba_unmultiplied(0, 0, 0, 30),
+                    offset: [0, 4],
+                    blur: 12,
+                    spread: 0,
+                };
+                style.visuals.window_stroke = egui::Stroke::new(1.0, c.border);
+                // Panel backgrounds
+                style.visuals.panel_fill = c.bg;
+                // Widget states - use darker backgrounds for visibility in light mode
+                style.visuals.widgets.noninteractive.bg_fill = egui::Color32::from_rgb(225, 218, 195);
+                style.visuals.widgets.noninteractive.fg_stroke = egui::Stroke::new(1.0, c.text);
+                style.visuals.widgets.noninteractive.bg_stroke = egui::Stroke::new(1.0, c.border);
+                style.visuals.widgets.inactive.bg_fill = egui::Color32::from_rgb(225, 218, 195);
+                style.visuals.widgets.inactive.fg_stroke = egui::Stroke::new(1.0, c.text);
+                style.visuals.widgets.inactive.bg_stroke = egui::Stroke::new(1.0, c.border);
+                style.visuals.widgets.hovered.bg_fill = egui::Color32::from_rgb(215, 208, 180);
+                style.visuals.widgets.hovered.fg_stroke = egui::Stroke::new(1.5, c.accent);
+                style.visuals.widgets.hovered.bg_stroke = egui::Stroke::new(1.0, c.accent);
+                style.visuals.widgets.active.bg_fill = c.accent;
+                style.visuals.widgets.active.fg_stroke = egui::Stroke::new(1.5, egui::Color32::WHITE);
+                style.visuals.widgets.active.bg_stroke = egui::Stroke::new(1.5, c.accent);
+                // Ensure sidebar panel uses the correct background
+                style.visuals.extreme_bg_color = c.bg;
             }
-            if ui.button("Reset").clicked() {
-                events.push(ViewEvent::ResetCounter);
-            }
-        });
-
-        ui.separator();
-        ui.heading("Text Input");
-        ui.text_edit_singleline(text_input);
-        if !text_input.is_empty() {
-            events.push(ViewEvent::TextChanged(text_input.clone()));
-        }
-    }
-
-    /// Render the Settings page content.
-    fn render_settings(ui: &mut egui::Ui, model: &mut crate::model::Model, events: &mut Vec<ViewEvent>) {
-        ui.heading("Settings");
-        ui.separator();
-
-        ui.checkbox(&mut model.dark_mode, "Dark Mode")
-            .on_hover_text("Toggle dark mode appearance");
-        if ui.button("Toggle via Event").clicked() {
-            events.push(ViewEvent::ToggleDarkMode);
         }
 
-        ui.separator();
-        ui.heading("About");
-        ui.label("This settings panel demonstrates model state management.");
-        ui.label(format!("Current mode: {}", if model.dark_mode { "Dark" } else { "Light" }));
+        ctx.set_global_style(style);
     }
 }
+

@@ -12,7 +12,6 @@ pub(crate) enum Page {
 }
 
 /// Core application state. All mutable app data lives here.
-#[derive(Default)]
 pub(crate) struct Model {
     /// The currently active page.
     pub(crate) active_page: Page,
@@ -22,6 +21,18 @@ pub(crate) struct Model {
     pub(crate) text_input: String,
     /// Example settings toggle.
     pub(crate) dark_mode: bool,
+}
+
+/// Default to dark mode.
+impl Default for Model {
+    fn default() -> Self {
+        Self {
+            active_page: Page::Home,
+            counter: 0,
+            text_input: String::new(),
+            dark_mode: true,
+        }
+    }
 }
 
 impl Model {

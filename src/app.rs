@@ -5,7 +5,7 @@ use eframe::egui;
 
 use crate::controller::Controller;
 use crate::model::Model;
-use crate::view::View;
+use crate::view::{ThemeMode, View};
 
 /// Top-level app struct holding all MVC layers.
 pub(crate) struct MyApp {
@@ -27,11 +27,18 @@ impl MyApp {
 impl eframe::App for MyApp {
     fn ui(&mut self, ctx: &mut egui::Ui, _frame: &mut eframe::Frame) {
         // 1. View renders sidebar + content panels, returns events
-        let events = self.view.ui(ctx.ctx(), &mut self.model);
+        let events = self.view.ui(ctx, &mut self.model);
 
         // 2. Controller dispatches events to Model
         for event in events {
             self.controller.handle_event(&mut self.model, event);
         }
+
+        // 3. Sync model theme back to view (after events, so toggles take effect)
+        self.view.theme = if self.model.dark_mode {
+            ThemeMode::Dark
+        } else {
+            ThemeMode::Light
+        };
     }
 }
